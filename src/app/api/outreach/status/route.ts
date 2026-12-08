@@ -3,14 +3,20 @@ import { authorized } from "@/lib/outreach/compliance";
 import {
   getLead,
   getLeads,
+  getNicheStats,
+  getPitches,
+  getPitchStats,
+  getPlan,
   getStats,
   getVariantStats,
   isPaused,
+  rawLength,
   redis,
   saveLead,
   setPaused,
   stopLead,
   type OutreachLead,
+  VARIANTS,
   type Variant,
 } from "@/lib/outreach/store";
 
@@ -25,7 +31,7 @@ export async function GET(req: NextRequest) {
   const counts = Object.fromEntries(
     await Promise.all(STATUSES.map(async (s) => [s, await redis.scard(`out:status:${s}`)] as const)),
   );
-  const days = Array.from({ length: 7 }, (_, i) => new Date(Date.now() - i * 864e5).toISOString().slice(0, 10));
+  const days = Array.from({ length: 14 }, (_, i) => new Date(Date.now() - i * 864e5).toISOString().slice(0, 10));
   const recent = Object.fromEntries(await Promise.all(days.map(async (d) => [d, await getStats(d)] as const)));
 
   return NextResponse.json({
@@ -34,6 +40,13 @@ export async function GET(req: NextRequest) {
     leads: counts,
     // Intro versions compared: "<variant>:intros", ":replied", ":unsubscribed" (counted since the split began).
     variants: await getVariantStats(),
+    // Email bot: which pitch versions are live, how each pitch and niche is doing, and the hunt.
+    pitches: (await getPitches()).map((p) => ({ id: p.id, active: p.active })),
+    pitchResults: await getPitchStats(),
+    nicheResults: await getNicheStats(),
+    researchWaiting: await rawLength(),
+    plan: await getPlan(),
+    dailyLimit: Number(process.env.OUTREACH_DAILY_LIMIT) || 2200,
     recent,
   });
 }
@@ -79,8 +92,8 @@ export async function POST(req: NextRequest) {
     variant?: string;
   };
 
-  if (action === "variant" && (variant === "student" || variant === "standard" || variant === "frontdesk")) {
-    return NextResponse.json({ ok: true, changed: await setQueuedVariant(variant) });
+  if (action === "variant" && VARIANTS.includes(variant as Variant) && variant !== "ads") {
+    return NextResponse.json({ ok: true, changed: await setQueuedVariant(variant as Variant) });
   }
   if (action === "endFollowUps") return NextResponse.json({ ok: true, ended: await endFollowUps() });
   if (action === "pause") await setPaused("paused by hand");
