@@ -63,10 +63,12 @@ export const NICHES = {
   "funeral homes": [["shop", "funeral_directors"]],
 };
 
+// overpass-api.de first: on 2026-12-08 the private.coffee and kumi mirrors answered with a database error.
 const MIRRORS = [
-  "https://overpass.private.coffee/api/interpreter",
-  "https://overpass.kumi.systems/api/interpreter",
   "https://overpass-api.de/api/interpreter",
+  "https://overpass.private.coffee/api/interpreter",
+  "https://overpass-api.de/api/interpreter",
+  "https://overpass.kumi.systems/api/interpreter",
 ];
 // Websites that are never one small business's own site.
 const SKIP_DOMAINS = /(facebook|instagram|yelp|google|linkedin|square\.site|vagaro|booksy|styleseat|schedulicity|mindbodyonline|zocdoc|healthgrades|wellnessliving|glossgenius|opentable|toasttab|doordash|ubereats|grubhub|tripadvisor|booking\.com|expedia|wix\.com|godaddysites)\./;
@@ -115,7 +117,9 @@ async function overpass(niche, state) {
         signal: AbortSignal.timeout(200_000),
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const els = (await res.json()).elements || [];
+      const text = await res.text();
+      if (!text.trimStart().startsWith("{")) throw new Error(text.match(/Error<\/strong>:([^<]+)/)?.[1]?.trim() || "server sent an error page");
+      const els = JSON.parse(text).elements || [];
       const seen = new Set();
       const out = [];
       for (const el of els) {
